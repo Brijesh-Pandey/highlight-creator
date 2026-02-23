@@ -139,6 +139,44 @@ def generate_highlights(video_path, segments):
 
     print("\nHighlights generated inside /highlights folder.")
 
+def merge_all_highlights(player_name):
+    import os
+    import subprocess
+
+    os.chdir(f"highlights/{player_name}")
+
+    files = sorted([f for f in os.listdir() if f.startswith("highlight_") and f.endswith(".mp4")])
+
+    if not files:
+        print("No highlight files found.")
+        return
+
+    # Create concat file
+    with open("list.txt", "w") as f:
+        for file in files:
+            f.write(f"file '{file}'\n")
+
+    # Merge
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-f", "concat",
+        "-safe", "0",
+        "-i", "list.txt",
+        "-c", "copy",
+        "final_highlight.mp4"
+    ]
+
+    subprocess.run(cmd)
+
+    print("Final merged highlight created: highlights/final_highlight.mp4")
+
+def upload_to_drive(player_name):
+    import subprocess
+    cmd = ["rclone", "copy", f"highlights/{player_name}", f"dugoutdevils:highlights/{player_name}"]
+    subprocess.run(cmd)
+    print("Uploaded highlights to Google Drive.")
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("video", help="Path to video")
@@ -149,7 +187,7 @@ if __name__ == "__main__":
     segments = build_segments_from_saved_frames(sample_rate=5)
     buffered = add_buffer_to_segments(segments)
     merged = merge_segments_with_gap(buffered, gap_threshold=60)
-
     print("Final Highlight Segments:", merged)
-
     generate_highlights(args.video, merged)
+    merge_all_highlights(args.player)
+    upload_to_drive(args.player)
