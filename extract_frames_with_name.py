@@ -142,34 +142,63 @@ def generate_highlights(video_path, segments):
 def merge_all_highlights(player_name):
     import os
     import subprocess
+    import re
 
-    os.chdir(f"highlights/{player_name}")
+    base_dir = os.path.join("highlights", player_name)
 
-    files = sorted([f for f in os.listdir() if f.startswith("highlight_") and f.endswith(".mp4")])
+    if not os.path.exists(base_dir):
+        print(f"Directory not found: {base_dir}")
+        return
+
+    files = [
+        f for f in os.listdir(base_dir)
+        if f.startswith("highlight_") and f.endswith(".mp4")
+    ]
 
     if not files:
         print("No highlight files found.")
         return
 
-    # Create concat file
-    with open("list.txt", "w") as f:
+    # Sort numerically
+    print(files, "files", base_dir, "base_dir")
+    def file_sort_key(name):
+        match = re.search(r"highlight_(\d+)\.mp4", name)
+        return int(match.group(1)) if match else float("inf")
+
+    files.sort(key=file_sort_key)
+
+    list_file_path = os.path.join(base_dir, "list.txt")
+
+    with open(list_file_path, "w") as f:
         for file in files:
             f.write(f"file '{file}'\n")
 
-    # Merge
+    output_path = os.path.join(base_dir, "final_highlight.mp4")
+
+    print(list_file_path, "list_file_path", output_path, "output_path")
+
     cmd = [
         "ffmpeg",
         "-y",
         "-f", "concat",
         "-safe", "0",
-        "-i", "list.txt",
-        "-c", "copy",
-        "final_highlight.mp4"
+        "-i", list_file_path,
+        "-c:v", "libx264",       # safer than copy
+        "-preset", "fast",
+        "-crf", "23",
+        "-c:a", "aac",
+        "-movflags", "+faststart",
+        output_path
     ]
 
-    subprocess.run(cmd)
+    result = subprocess.run(cmd, capture_output=True, text=True)
 
-    print("Final merged highlight created: highlights/final_highlight.mp4")
+    if result.returncode != 0:
+        print("FFmpeg Error:")
+        print(result.stderr)
+        return
+
+    print(f"Final merged highlight created: {output_path}")
 
 def upload_to_drive(player_name):
     import subprocess
@@ -183,11 +212,11 @@ if __name__ == "__main__":
     parser.add_argument("--player", required=True, help="Player name")
     args = parser.parse_args()
 
-    extract_matching_frames(args.video, args.player, sample_rate=5)
-    segments = build_segments_from_saved_frames(sample_rate=5)
-    buffered = add_buffer_to_segments(segments)
-    merged = merge_segments_with_gap(buffered, gap_threshold=60)
-    print("Final Highlight Segments:", merged)
-    generate_highlights(args.video, merged)
+    # extract_matching_frames(args.video, args.player, sample_rate=5)
+    # segments = build_segments_from_saved_frames(sample_rate=5)
+    # buffered = add_buffer_to_segments(segments)
+    # merged = merge_segments_with_gap(buffered, gap_threshold=60)
+    # print("Final Highlight Segments:", merged)
+    # generate_highlights(args.video, merged)
     merge_all_highlights(args.player)
-    upload_to_drive(args.player)
+    # upload_to_drive(args.player)
